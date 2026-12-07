@@ -56,6 +56,7 @@ The following options are available when using the `reconcile` command:
 - `-q, --quiet`: Use this option to hide verbose output.
 - `-a, --ask`: Use this option to ask for confirmation before applying changes.
 - `-d, --dry-run`: Use this option to preview changes without actually applying them.
+- `-v, --verbose`: Show the full traceback for every error. Unexpected errors (anything other than config, device-fetch and ESPHome errors) always show their exception type and traceback.
 
 ### Example
 

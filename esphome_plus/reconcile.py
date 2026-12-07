@@ -6,7 +6,7 @@ import requests
 from pathlib import Path
 from deepdiff import DeepDiff
 from esphome.config import read_config, strip_default_ids
-from esphome.core import CORE
+from esphome.core import CORE, EsphomeError
 from esphome.yaml_util import dump
 from .config_util import normalize_config, show_diff
 from .two_stage import perform_two_stage
@@ -18,6 +18,20 @@ class ConfigError(Exception):
 
 class UpstreamConfigError(Exception):
     pass
+
+
+# Errors whose message is written for the user. Anything else is a bug or an
+# environment problem, where the bare message can be meaningless on its own
+# (e.g. `Invalid path`, raised by importlib.resources deep inside esphome).
+EXPECTED_ERRORS = (ConfigError, UpstreamConfigError, EsphomeError)
+
+
+def describe_error(e, verbose=False):
+    """One-line summary of an error, followed by its traceback when it helps."""
+    if isinstance(e, EXPECTED_ERRORS) and not verbose:
+        return str(e) or type(e).__name__
+    summary = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+    return summary + "\n" + "".join(traceback.format_exception(e)).rstrip()
 
 
 @click.command(context_settings=dict(ignore_unknown_options=True))
@@ -69,9 +83,11 @@ def reconcile(
         click.echo("Errors occurred while reconciling files:")
         for reconciler in reconcilers:
             for e in reconciler.errors:
-                click.echo(f"Error reconciling {reconciler.config_path}: {e}", err=True)
-                if verbose:
-                    click.echo("".join(traceback.format_exception(e)), err=True)
+                click.echo(
+                    f"Error reconciling {reconciler.config_path}: "
+                    f"{describe_error(e, verbose)}",
+                    err=True,
+                )
 
 
 class ReconcileService:
