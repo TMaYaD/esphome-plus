@@ -17,6 +17,22 @@ class OTABinarySizeError(Exception):
     pass
 
 
+# Device responses meaning the new firmware doesn't fit next to the running one;
+# a minimal intermediate firmware frees the space. Matched by espota2's own
+# messages, since perform_ota only raises OTAError with the text.
+_BINARY_SIZE_ERRORS = tuple(
+    espota2._ERROR_MESSAGES[code]  # pylint: disable=protected-access
+    for code in (
+        espota2.RESPONSE_ERROR_UPDATE_PREPARE,
+        espota2.RESPONSE_ERROR_ESP8266_NOT_ENOUGH_SPACE,
+    )
+)
+
+
+def is_binary_size_error(e):
+    return str(e).removeprefix("Error: ") in _BINARY_SIZE_ERRORS
+
+
 @click.command(context_settings=dict(ignore_unknown_options=True))
 @click.argument("config_path", type=click.Path(exists=True))
 @click.argument("args", nargs=-1, type=click.UNPROCESSED)
@@ -70,11 +86,12 @@ class OTABinarySizeErrorCatcher:
     def perform_ota_factory(self):
         def perform_ota(*args, **kwargs):
             try:
-                ret = self.old_perform_ota(*args, **kwargs)
+                return self.old_perform_ota(*args, **kwargs)
             except espota2.OTAError as e:
-                if not str(e).startswith("Error binary size"):
-                    return ret
-
+                if not is_binary_size_error(e):
+                    # Re-raise as-is: espota2 catches its own subclasses
+                    # (encryption fallback, handshake retry) from here
+                    raise
                 raise OTABinarySizeError(str(e)) from e
 
         return perform_ota
