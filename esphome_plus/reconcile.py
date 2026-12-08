@@ -35,7 +35,6 @@ def describe_error(e, verbose=False):
 
 
 @click.command(context_settings=dict(ignore_unknown_options=True))
-@click.argument("config_path", type=click.Path(exists=True))
 @click.option("--quite", "-q", is_flag=True, help="Hide verbose output")
 @click.option("--ask", "-a", is_flag=True, help="Ask before applying changes")
 @click.option(
@@ -43,27 +42,52 @@ def describe_error(e, verbose=False):
 )
 @click.option("--timeout", "-t", type=int, help="Timeout for the device config request")
 @click.option("--verbose", "-v", is_flag=True, help="Show verbose output")
-@click.argument("args", nargs=-1, type=click.UNPROCESSED)
+@click.argument("config_paths", nargs=-1, type=click.UNPROCESSED)
 @click.pass_context
 def reconcile(
-    ctx, config_path, dry_run=False, verbose=False, **kwargs
+    ctx, config_paths, dry_run=False, verbose=False, **kwargs
 ):  # pylint: disable=unused-argument
     """
     Reconcile ESPHome YAML files with a running device.
 
-    This tool will read the YAML file(s) at CONFIG_PATH and compare them
+    This tool will read the YAML file(s) at CONFIG_PATHS and compare them
     to the YAML files running on the device. If there are differences,
     it will prompt the user to apply them.
 
-    CONFIG_PATH can be a single YAML file or a directory of YAML files.
-    If CONFIG_PATH is a directory, reconcile will apply to all .yaml files
+    CONFIG_PATHS can be one or more YAML files, a directory of YAML files, or
+    a shell glob. Any trailing options (e.g. --no-logs) are forwarded to
+    esphome. Each device is reconciled independently: a failure on one (for
+    example an offline device) is reported and the rest are still processed.
     """
 
-    config_files = get_config_files(config_path)
-    if len(config_files) > 1:
-        # If CONFIG_PATH is a directory(or more than one file), we need to pass --no-logs to esphome, otherwise
-        # it will get stuck streaming logs from the first file
-        kwargs["args"] += ("--no-logs",)
+    # Split the leading positional paths from any esphome passthrough options.
+    # Everything up to the first dashed token is a config path; the rest is
+    # forwarded to esphome verbatim.
+    paths = []
+    extra_args = []
+    for token in config_paths:
+        if extra_args or token.startswith("-"):
+            extra_args.append(token)
+        else:
+            paths.append(token)
+
+    if not paths:
+        raise click.UsageError("No config files given")
+
+    missing = [p for p in paths if not os.path.exists(p)]
+    if missing:
+        raise click.UsageError(f"Path(s) do not exist: {', '.join(missing)}")
+
+    config_files = []
+    for path in paths:
+        config_files.extend(get_config_files(path))
+
+    if len(config_files) > 1 and "--no-logs" not in extra_args:
+        # With more than one device we must pass --no-logs to esphome, otherwise
+        # it gets stuck streaming logs from the first device.
+        extra_args.append("--no-logs")
+
+    kwargs["args"] = tuple(extra_args)
 
     reconcilers = [ReconcileService(file_name, **kwargs) for file_name in config_files]
     pending_changes = [
@@ -74,13 +98,14 @@ def reconcile(
 
     if dry_run:
         click.echo("Dry run, no changes will be applied")
-        return
+    else:
+        for reconciler in pending_changes:
+            reconciler.apply_changes()
 
-    for reconciler in pending_changes:
-        reconciler.apply_changes()
-
+    # Always report errors, even on a dry run, so offline devices and other
+    # failures surface instead of being silently swallowed.
     if any(reconciler.errors for reconciler in reconcilers):
-        click.echo("Errors occurred while reconciling files:")
+        click.echo("Errors occurred while reconciling files:", err=True)
         for reconciler in reconcilers:
             for e in reconciler.errors:
                 click.echo(
@@ -149,7 +174,7 @@ class ReconcileService:
                 exclude_paths=self.exclude_paths,
             )
         except Exception as e:
-            click.echo("Error comparing configurations")
+            click.echo(f"Error comparing configurations: {str(e) or type(e).__name__}")
             self.errors.append(e)
             return False
 
