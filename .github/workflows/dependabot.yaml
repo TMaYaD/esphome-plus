@@ -1,30 +1,43 @@
 name: Auto approve and merge PRs by dependabot
 
+# Automatically approves Dependabot pull requests and enables auto-merge so
+# they merge once required status checks pass.
+#
+# Requirements:
+# - "Allow auto-merge" must be enabled under Settings > General > Pull Requests.
+# - Branch protection should require the status checks you want to gate on;
+#   auto-merge waits for them before merging the PR.
+
 # Trigger the workflow on pull request
 on:
-  pull_request_target: {}
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+# GITHUB_TOKEN needs write access to approve the review and enable auto-merge.
+permissions:
+  contents: write
+  pull-requests: write
 
 jobs:
   dependabot:
-    name: Auto Approve and merge PR by dependabot # Name of the job
-    if: github.actor == 'dependabot[bot]' || github.actor == 'dependabot-preview[bot]'
-    runs-on: ubuntu-latest # Environment on which the job runs
+    name: Auto approve and merge PR by dependabot
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
     steps:
-      - name: Auto approve
-        uses: hmarr/auto-approve-action@v4.0.0 # Custom action for auto approval already available on marketplace
-        # Perform the auto approve action only when the PR is raised by dependabot
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v2.2.0
         with:
-          # Create a personal access token and store it under the Secrets section of the particular repository
-          # with the key "GITHUB_ACTIONS_TOKEN"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Auto merge
-        # Custom action for auto merging already available on marketplace
-        uses: pascalgn/automerge-action@v0.16.4
+      - name: Approve the pull request
+        run: gh pr review --approve "$PR_URL"
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # By default, whenever dependabot raises a PR, it automatically assigns a label named "dependencies"
-          # So, this action merges those PRs labelled "dependencies" only
-          MERGE_LABELS: dependencies
-          MERGE_RETRIES: "30"
-          MERGE_RETRY_SLEEP: "30000"
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enable auto-merge
+        run: gh pr merge --auto --merge "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
