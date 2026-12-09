@@ -46,7 +46,7 @@ def two_stage(config_path, args):
 @click.argument("config_path", callback=existing_config)
 @click.argument("args", nargs=-1, type=click.UNPROCESSED)
 def run_minimal(config_path, args):
-    install_minimal_esphome(config_path, wait_for_ota=False, *args)
+    install_minimal_esphome(config_path, *args, wait_for_reboot=False)
 
 
 def perform_two_stage(config_path, args):
@@ -100,7 +100,7 @@ class OTABinarySizeErrorCatcher:
 
 
 # read the config file and generate a minimal version, then install it
-def install_minimal_esphome(config_path, wait_for_ota=True, *args):
+def install_minimal_esphome(config_path, *args, wait_for_reboot=True):
     minimal_esphome = MinimalEsphome(config_path)
     written_path = minimal_esphome.generate_minimal_config()
     try:
@@ -115,7 +115,7 @@ def install_minimal_esphome(config_path, wait_for_ota=True, *args):
             ]
         )
 
-        if wait_for_ota:
+        if wait_for_reboot:
             wait_for_ota(
                 minimal_esphome.minimal_config["wifi"]["use_address"],
                 minimal_esphome.minimal_config["ota"][0]["port"],
