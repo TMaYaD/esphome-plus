@@ -6,9 +6,11 @@ from esphome.config import read_config, strip_default_ids
 from esphome.core import CORE
 from esphome.yaml_util import dump
 
+from .encrypted import existing_config, yaml_names
+
 
 @click.command(context_settings=dict(ignore_unknown_options=True))
-@click.argument("config_path", type=click.Path(exists=True))
+@click.argument("config_path", callback=existing_config)
 @click.option("--url", "-u", help="Home Assistant host", required=True)
 @click.option("--token", "-t", help="Home Assistant access token", required=True)
 @click.option("--quite", "-q", is_flag=True, help="Hide verbose output")
@@ -31,13 +33,7 @@ def register(ctx, config_path, **kwargs):
 
     errors = {}
     # config_path is a directory. Apply reconcile_file to all .yaml files in the directory
-    for file_name in sorted(os.listdir(config_path)):
-        if not file_name.endswith(".yaml"):
-            continue
-
-        if file_name.startswith("."):
-            continue
-
+    for file_name in yaml_names(config_path):
         try:
             register_file(
                 ctx,
