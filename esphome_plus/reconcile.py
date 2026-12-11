@@ -9,6 +9,7 @@ from esphome.config import read_config, strip_default_ids
 from esphome.core import CORE, EsphomeError
 from esphome.yaml_util import dump
 from .config_util import normalize_config, show_diff
+from .encrypted import config_exists, plain_path, yaml_names
 from .two_stage import perform_two_stage
 
 
@@ -74,7 +75,7 @@ def reconcile(
     if not paths:
         raise click.UsageError("No config files given")
 
-    missing = [p for p in paths if not os.path.exists(p)]
+    missing = [p for p in paths if not config_exists(p)]
     if missing:
         raise click.UsageError(f"Path(s) do not exist: {', '.join(missing)}")
 
@@ -203,7 +204,8 @@ class ReconcileService:
 def get_config_files(config_path):
     """Get list of YAML config files from path, respecting .esphomeignore."""
     if not os.path.isdir(config_path):
-        return [config_path]
+        # `x.yaml.enc` is handled as `x.yaml`, like a missing plaintext file
+        return [str(plain_path(config_path))]
 
     # Read .esphomeignore file if it exists
     ignore_patterns = []
@@ -214,15 +216,10 @@ def get_config_files(config_path):
                 line.strip() for line in f if line.strip() and not line.startswith("#")
             ]
 
-    # config_path is a directory. Apply reconcile_file to all .yaml files in the directory
+    # config_path is a directory. Apply reconcile_file to all .yaml files in
+    # the directory, counting encrypted `x.yaml.enc` as `x.yaml`.
     yaml_files = []
-    for file_name in sorted(os.listdir(config_path)):
-        if not file_name.endswith(".yaml"):
-            continue
-
-        if file_name.startswith("."):
-            continue
-
+    for file_name in yaml_names(config_path):
         # Skip if file matches any ignore pattern
         if any(pattern in file_name for pattern in ignore_patterns):
             continue

@@ -12,6 +12,8 @@ from esphome.core import CORE
 from esphome.util import OrderedDict
 from esphome.yaml_util import dump
 
+from .encrypted import encrypt_to_file, encrypted_path, existing_config, has_master_key
+
 
 class OTABinarySizeError(Exception):
     pass
@@ -34,17 +36,17 @@ def is_binary_size_error(e):
 
 
 @click.command(context_settings=dict(ignore_unknown_options=True))
-@click.argument("config_path", type=click.Path(exists=True))
+@click.argument("config_path", callback=existing_config)
 @click.argument("args", nargs=-1, type=click.UNPROCESSED)
 def two_stage(config_path, args):
     perform_two_stage(config_path, args)
 
 
 @click.command(context_settings=dict(ignore_unknown_options=True))
-@click.argument("config_path", type=click.Path(exists=True))
+@click.argument("config_path", callback=existing_config)
 @click.argument("args", nargs=-1, type=click.UNPROCESSED)
 def run_minimal(config_path, args):
-    install_minimal_esphome(config_path, wait_for_ota=False, *args)
+    install_minimal_esphome(config_path, *args, wait_for_reboot=False)
 
 
 def perform_two_stage(config_path, args):
@@ -98,27 +100,29 @@ class OTABinarySizeErrorCatcher:
 
 
 # read the config file and generate a minimal version, then install it
-def install_minimal_esphome(config_path, wait_for_ota=True, *args):
+def install_minimal_esphome(config_path, *args, wait_for_reboot=True):
     minimal_esphome = MinimalEsphome(config_path)
-    minimal_esphome.generate_minimal_config()
-    CORE.reset()
-    run_esphome(
-        [
-            "esphome",
-            "run",
-            minimal_esphome.minimal_config_path,
-            "--no-logs",
-            *args,
-        ]
-    )
-
-    if wait_for_ota:
-        wait_for_ota(
-            minimal_esphome.minimal_config["wifi"]["use_address"],
-            minimal_esphome.minimal_config["ota"][0]["port"],
+    written_path = minimal_esphome.generate_minimal_config()
+    try:
+        CORE.reset()
+        run_esphome(
+            [
+                "esphome",
+                "run",
+                minimal_esphome.minimal_config_path,
+                "--no-logs",
+                *args,
+            ]
         )
 
-    os.remove(minimal_esphome.minimal_config_path)
+        if wait_for_reboot:
+            wait_for_ota(
+                minimal_esphome.minimal_config["wifi"]["use_address"],
+                minimal_esphome.minimal_config["ota"][0]["port"],
+            )
+    finally:
+        # It holds the secrets, so never leave it behind
+        os.remove(written_path)
 
 
 def wait_for_ota(host, port):
@@ -169,8 +173,23 @@ class MinimalEsphome:
         return config
 
     def generate_minimal_config(self):
-        with open(self.minimal_config_path, "w") as f:
-            f.write(dump(self.minimal_config, show_secrets=True))
+        """Write the minimal config and return the path written.
+
+        The dump inlines secrets, so with a master key it is written encrypted
+        (as minimal_config_path + .enc, which the YAML loader resolves).
+        """
+        content = dump(self.minimal_config, show_secrets=True)
+        if not has_master_key():
+            with open(self.minimal_config_path, "w") as f:
+                f.write(content)
+            return self.minimal_config_path
+
+        # A plaintext leftover would shadow the encrypted file
+        if os.path.exists(self.minimal_config_path):
+            os.remove(self.minimal_config_path)
+        path = encrypted_path(self.minimal_config_path)
+        encrypt_to_file(path, content)
+        return path
 
     def platform(self, config):
         if "esp32" in config:

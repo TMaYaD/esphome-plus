@@ -20,6 +20,7 @@ esphome-plus = 'esphome_plus:cli'
 
 [tool.poetry.group.dev.dependencies]
 ipdb = "^0.13.13"
+pytest = "^9.2.0"
 
 [build-system]
 requires = ["poetry-core"]

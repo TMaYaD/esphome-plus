@@ -70,6 +70,49 @@ In this example, the tool will reconcile the configuration in the specified YAML
 
 The `reconcile` command in ESPHome Plus offers an efficient way to keep your device configurations in sync with your local YAML files, making it easier to manage and maintain your ESPHome devices.
 
+## Encrypted secrets
+
+Inspired by [Rails encrypted credentials](https://guides.rubyonrails.org/security.html#custom-credentials), ESPHome Plus can read encrypted YAML so you can commit your secrets alongside your configs.
+
+Whenever ESPHome asks for a YAML file that doesn't exist, ESPHome Plus looks for the same path with an `.enc` suffix (`secrets.yaml` → `secrets.yaml.enc`) and decrypts it in memory. This works for `secrets.yaml`, device configs, and any file pulled in with `!include` or local `packages:`. If both the plaintext and the `.enc` file exist, the plaintext file wins.
+
+### Master key
+
+Files are encrypted with AES-256-GCM using a master key: 64 hex characters. Provide it either way:
+
+- `--master-key PATH`: a file containing the key, e.g. `esphome-plus --master-key master.key reconcile /config`
+- `ESPHOME_PLUS_MASTER_KEY`: the key itself, e.g. `-e ESPHOME_PLUS_MASTER_KEY=...` for the container
+
+The key file takes precedence. **Never commit the key**: add your key file to `.gitignore`.
+
+### Managing encrypted files
+
+```shell
+# Create a key (written with mode 0600)
+esphome-plus encrypted generate-key -o master.key
+
+# Encrypt an existing file to secrets.yaml.enc and delete the plaintext
+esphome-plus --master-key master.key encrypted encrypt secrets.yaml --remove
+
+# Edit in $EDITOR (creates the file if it doesn't exist)
+esphome-plus --master-key master.key encrypted edit secrets.yaml
+
+# Print the decrypted contents
+esphome-plus --master-key master.key encrypted decrypt secrets.yaml
+```
+
+Like `rails credentials:edit`, `edit` hands your editor a temporary plaintext copy, removed afterwards.
+
+### What this protects
+
+Encryption protects secrets at rest in your repository. Decryption happens in memory, but ESPHome's own build output (the generated `main.cpp` under `.esphome/build/` and the validated-config cache under `.esphome/storage/`) still contains secrets in plaintext, exactly as it does without encryption.
+
+### Limitations
+
+- `.enc` files inside **remote (git) packages** aren't supported: ESPHome checks the file exists before loading it.
+- `!include_dir_*` and templated `!include` paths only match `*.yaml` files, so they don't pick up `.enc` files.
+- The `dashboard` command starts its own `esphome` processes, which don't decrypt.
+
 ---
 
 Thank you for using ESPHome Plus! We hope this tool makes managing your ESPHome devices easier and more efficient. If you encounter any issues or have suggestions for improvements, please let us know. Your feedback is valuable to us.
