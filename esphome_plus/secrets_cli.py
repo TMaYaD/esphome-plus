@@ -32,8 +32,8 @@ def _click_errors():
         raise click.ClickException(str(e)) from e
 
 
-@click.group()
-def encrypted():
+@click.group("secrets")
+def secrets_group():
     """Manage encrypted YAML files (e.g. secrets.yaml.enc).
 
     Any YAML file ESPHome asks for that doesn't exist is read from the same
@@ -43,7 +43,7 @@ def encrypted():
     """
 
 
-@encrypted.command("generate-key")
+@secrets_group.command("generate-key")
 @click.option(
     "--output",
     "-o",
@@ -66,7 +66,7 @@ def generate_key_command(output):
     click.echo(f"Wrote master key to {output}. Keep it out of git.", err=True)
 
 
-@encrypted.command()
+@secrets_group.command()
 @click.argument("path", type=click.Path(dir_okay=False))
 def edit(path):
     """Edit an encrypted file in $EDITOR, creating it if needed.
@@ -82,7 +82,7 @@ def edit(path):
             text = decrypt_file(enc)
         elif plain.exists():
             raise click.UsageError(
-                f"{plain} is not encrypted; use `esphome-plus encrypted encrypt {plain}`"
+                f"{plain} is not encrypted; use `esphome-plus secrets encrypt {plain}`"
             )
         else:
             # Fail on a missing key before opening the editor, not after.
@@ -107,7 +107,7 @@ def edit(path):
     click.echo(f"Saved {enc}", err=True)
 
 
-@encrypted.command()
+@secrets_group.command()
 @click.argument("path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--remove", is_flag=True, help="Delete the plaintext file afterwards")
 def encrypt(path, remove):
@@ -134,7 +134,7 @@ def encrypt(path, remove):
         )
 
 
-@encrypted.command()
+@secrets_group.command()
 @click.argument("path", type=click.Path(dir_okay=False))
 def decrypt(path):
     """Print the decrypted contents of PATH (or PATH.enc) to stdout."""
