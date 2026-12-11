@@ -89,16 +89,16 @@ The key file takes precedence. **Never commit the key**: add your key file to `.
 
 ```shell
 # Create a key (written with mode 0600)
-esphome-plus encrypted generate-key -o master.key
+esphome-plus secrets generate-key -o master.key
 
 # Encrypt an existing file to secrets.yaml.enc and delete the plaintext
-esphome-plus --master-key master.key encrypted encrypt secrets.yaml --remove
+esphome-plus --master-key master.key secrets encrypt secrets.yaml --remove
 
 # Edit in $EDITOR (creates the file if it doesn't exist)
-esphome-plus --master-key master.key encrypted edit secrets.yaml
+esphome-plus --master-key master.key secrets edit secrets.yaml
 
 # Print the decrypted contents
-esphome-plus --master-key master.key encrypted decrypt secrets.yaml
+esphome-plus --master-key master.key secrets decrypt secrets.yaml
 ```
 
 Like `rails credentials:edit`, `edit` hands your editor a temporary plaintext copy, removed afterwards.

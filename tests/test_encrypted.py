@@ -171,7 +171,7 @@ def test_minimal_config_written_encrypted(tmp_path):
     assert load(Path(minimal.minimal_config_path))["wifi"]["password"] == "hunter2"
 
 
-# --- encrypted command group -----------------------------------------------
+# --- secrets command group -------------------------------------------------
 
 
 def run(*args, **kwargs):
@@ -182,11 +182,11 @@ def run(*args, **kwargs):
 def test_generate_key_to_file(tmp_path):
     key_file = tmp_path / "master.key"
 
-    assert run("encrypted", "generate-key", "-o", str(key_file)).exit_code == 0
+    assert run("secrets", "generate-key", "-o", str(key_file)).exit_code == 0
     assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
     encrypted.parse_key(key_file.read_text(), "test")
 
-    again = run("encrypted", "generate-key", "-o", str(key_file))
+    again = run("secrets", "generate-key", "-o", str(key_file))
     assert again.exit_code != 0
     assert "already exists" in again.output
 
@@ -195,11 +195,11 @@ def test_encrypt_and_decrypt(tmp_path):
     plain = tmp_path / "secrets.yaml"
     plain.write_text("pw: hunter2\n")
 
-    assert run("encrypted", "encrypt", str(plain), "--remove").exit_code == 0
+    assert run("secrets", "encrypt", str(plain), "--remove").exit_code == 0
     assert not plain.exists()
     assert "hunter2" not in (tmp_path / "secrets.yaml.enc").read_text()
 
-    result = run("encrypted", "decrypt", str(plain))
+    result = run("secrets", "decrypt", str(plain))
     assert result.exit_code == 0
     assert result.output == "pw: hunter2\n"
 
@@ -214,8 +214,8 @@ def test_edit_creates_and_updates(tmp_path, monkeypatch):
 
     monkeypatch.setattr(click, "edit", fake_edit)
 
-    assert run("encrypted", "edit", str(path)).exit_code == 0
-    assert run("encrypted", "edit", str(path) + ".enc").exit_code == 0
+    assert run("secrets", "edit", str(path)).exit_code == 0
+    assert run("secrets", "edit", str(path) + ".enc").exit_code == 0
 
     assert seen == ["", "pw: hunter2\n"]
     assert not path.exists()
@@ -226,7 +226,7 @@ def test_edit_rejects_invalid_yaml(tmp_path, monkeypatch):
     path = tmp_path / "secrets.yaml"
     monkeypatch.setattr(click, "edit", lambda text, **kwargs: "a: [unclosed\n")
 
-    result = run("encrypted", "edit", str(path), input="n\n")
+    result = run("secrets", "edit", str(path), input="n\n")
 
     assert result.exit_code != 0
     assert not path.with_name("secrets.yaml.enc").exists()
@@ -238,7 +238,7 @@ def test_edit_accepts_esphome_tags(tmp_path, monkeypatch):
         click, "edit", lambda text, **kwargs: "a: !include x.yaml\nb: !lambda return 1;\n"
     )
 
-    assert run("encrypted", "edit", str(path)).exit_code == 0
+    assert run("secrets", "edit", str(path)).exit_code == 0
 
 
 def test_cli_master_key_option(tmp_path, monkeypatch):
@@ -247,11 +247,11 @@ def test_cli_master_key_option(tmp_path, monkeypatch):
     key_file.write_text(KEY)
     write_enc(tmp_path / "secrets.yaml", "pw: hunter2\n")
 
-    result = run("--master-key", str(key_file), "encrypted", "decrypt", str(tmp_path / "secrets.yaml"))
+    result = run("--master-key", str(key_file), "secrets", "decrypt", str(tmp_path / "secrets.yaml"))
     assert result.output == "pw: hunter2\n"
 
     # The key file's key was exported for child processes; drop it again
     monkeypatch.delenv(encrypted.ENV_VAR)
-    result = run("encrypted", "decrypt", str(tmp_path / "secrets.yaml"))
+    result = run("secrets", "decrypt", str(tmp_path / "secrets.yaml"))
     assert result.exit_code != 0
     assert "needs a master key" in result.output

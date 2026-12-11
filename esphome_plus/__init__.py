@@ -34,9 +34,9 @@ from .two_stage import two_stage, run_minimal
 cli.add_command(two_stage)
 cli.add_command(run_minimal)
 
-from .encrypted_cli import encrypted as encrypted_commands
+from .secrets_cli import secrets_group
 
-cli.add_command(encrypted_commands)
+cli.add_command(secrets_group)
 
 from .upstream import add_upsteam_commands_to
 
